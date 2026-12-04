@@ -74,6 +74,7 @@ class StudentAuthController extends Controller
                 $studentPrivileges = \App\Models\Privilege::whereIn('slug', [
                     'programs.index', 'programs.show',
                     'applications.my', 'applications.store', 'applications.withdraw', 'applications.resubmit',
+                    'applications.timeline',
                     'challans.my', 'challans.upload-slip', 'challans.pdf',
                     'timetable.my',
                     'profile.show', 'profile.update', 'profile.educations.save', 'profile.educations.destroy', 'profile.documents.upload', 'profile.documents.download', 'profile.documents.destroy',

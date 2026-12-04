@@ -243,6 +243,7 @@ Route::middleware(['auth:api', 'privilege', 'tenant', 'tenant.scope'])->group(fu
     Route::post('applications/{application}/return', [ApplicationController::class, 'returnForCorrection']);
     Route::put('applications/{application}/shift', [ApplicationController::class, 'updateShift']);
     Route::post('applications/{application}/resubmit', [ApplicationController::class, 'resubmit']);
+    Route::get('applications/{application}/timeline', [ApplicationController::class, 'timeline']);
 
     // Student
     Route::get('students/import/template', [StudentController::class, 'importTemplate']);

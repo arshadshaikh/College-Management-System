@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api';
 import { PORTAL } from '../../config/app';
 import DataTable from '../../components/DataTable';
+import ApplicationTimeline from '../../components/ApplicationTimeline';
 import { useAuth } from '../../context/AuthContext';
 
 const STATUS_STYLES = {
@@ -19,6 +20,7 @@ export default function MyApplications() {
   const { hasPrv } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
   const [busyId, setBusyId] = useState(null);
+  const [timelineRow, setTimelineRow] = useState(null);
 
   const withdraw = async (row) => {
     const name = row.program?.name ?? 'this program';
@@ -40,19 +42,32 @@ export default function MyApplications() {
   };
 
   const canWithdraw = hasPrv('applications.withdraw');
+  const canTimeline = hasPrv('applications.timeline');
 
-  const actions = (row) => (
-    canWithdraw && WITHDRAWABLE.includes(row.status) ? (
-      <button
-        type="button"
-        onClick={() => withdraw(row)}
-        disabled={busyId === row.id}
-        className="text-red-600 hover:underline disabled:opacity-50 disabled:no-underline"
-      >
-        {busyId === row.id ? 'Withdrawing…' : 'Withdraw'}
-      </button>
-    ) : null
-  );
+  // Returns null when the row has no action, so DataTable can drop an empty Actions column.
+  const actions = (row) => {
+    const showWithdraw = canWithdraw && WITHDRAWABLE.includes(row.status);
+    if (!canTimeline && !showWithdraw) return null;
+    return (
+      <>
+        {canTimeline && (
+          <button type="button" onClick={() => setTimelineRow(row)} className="text-indigo-600 hover:underline">
+            Timeline
+          </button>
+        )}
+        {showWithdraw && (
+          <button
+            type="button"
+            onClick={() => withdraw(row)}
+            disabled={busyId === row.id}
+            className="text-red-600 hover:underline disabled:opacity-50 disabled:no-underline"
+          >
+            {busyId === row.id ? 'Withdrawing…' : 'Withdraw'}
+          </button>
+        )}
+      </>
+    );
+  };
 
   const columns = [
     { key: 'application_no', label: 'Application #' },
@@ -69,18 +84,58 @@ export default function MyApplications() {
   ];
 
   return (
-    <DataTable
-      title="My Applications"
-      endpoint="/applications/my"
-      columns={columns}
-      actions={canWithdraw ? actions : undefined}
-      refreshKey={refreshKey}
-      showIndex={false}
-      headerActions={
-        <Link to={`${PORTAL}/apply`} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">
-          + New Application
-        </Link>
-      }
-    />
+    <>
+      <DataTable
+        title="My Applications"
+        endpoint="/applications/my"
+        columns={columns}
+        actions={canWithdraw || canTimeline ? actions : undefined}
+        refreshKey={refreshKey}
+        showIndex={false}
+        headerActions={
+          <Link to={`${PORTAL}/apply`} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">
+            + New Application
+          </Link>
+        }
+      />
+      {timelineRow && <TimelineModal row={timelineRow} onClose={() => setTimelineRow(null)} />}
+    </>
+  );
+}
+
+function TimelineModal({ row, onClose }) {
+  // Close on Escape.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="timeline-title"
+        className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[85vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100">
+          <div className="min-w-0">
+            <h3 id="timeline-title" className="font-semibold text-gray-900">Application timeline</h3>
+            <p className="text-sm text-gray-500 truncate">
+              {row.application_no}{row.program?.name ? ` · ${row.program.name}` : ''}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="shrink-0 w-8 h-8 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 text-xl leading-none">
+            ×
+          </button>
+        </div>
+        <div className="px-5 py-4 overflow-y-auto">
+          <ApplicationTimeline applicationId={row.id} />
+        </div>
+      </div>
+    </div>
   );
 }
