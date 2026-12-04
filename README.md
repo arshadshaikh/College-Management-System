@@ -1,202 +1,173 @@
-# Starter Project — Laravel + React RBAC Admin Panel
+# College Management System — Multi-tenant College Admission SaaS
 
-A fullstack admin panel with **Role-Based Access Control (RBAC)**, JWT authentication, dynamic menus, and a modern React SPA frontend.
+A multi-tenant platform for college admissions and administration. Each college is a **tenant** with its own public website, admin portal and student portal; a platform (super admin) area manages all colleges.
 
-## Tech Stack
+- **Locally**, colleges are addressed by subdomain: `uos.localhost`, `iba.localhost`. The bare `localhost` is the platform site.
+- **On the server**, colleges are addressed by path: `/cms/<college-slug>/`. `/cms/` is the platform site.
 
-| Layer     | Technology                                                   |
-| --------- | ------------------------------------------------------------ |
-| Backend   | Laravel 11, PHP 8.2+, JWT Auth (php-open-source-saver)      |
-| Frontend  | React 19, Vite 6, Tailwind CSS v4, React Router 7, Axios    |
-| Database  | MySQL / MariaDB                                              |
-| Dev Tools | XAMPP (or any PHP + MySQL setup)                             |
+## Tech stack
+
+| Layer    | Technology                                                                 |
+| -------- | -------------------------------------------------------------------------- |
+| Backend  | Laravel 11, PHP 8.2, JWT auth (`php-open-source-saver/jwt-auth`), DomPDF, Laravel Excel, HTMLPurifier |
+| Frontend | React 19, Vite 6, React Router 7, Tailwind CSS 4, axios, react-hot-toast, Tiptap |
+| Database | MySQL / MariaDB (shared database, shared schema; rows scoped by `college_id`) |
+| Local dev | Windows + XAMPP (Apache on port 80 with a wildcard vhost)                 |
 
 ## Features
 
-- JWT Authentication (Login, Logout, Refresh Token)
-- Role-Based Access Control (RBAC) with dynamic privileges
-- Active Role system — one role per session, switchable
-- Dynamic sidebar menu driven by privileges
-- Dual-route protection (frontend + backend URL matching)
-- User, Role, and Privilege CRUD management
-- Change Password & Forgot Password (CNIC-based)
-- Configurable app name, icon, and branding via `.env`
-- Toast notifications (react-hot-toast)
-- Responsive design with collapsible sidebar
+- Self-service college registration and super-admin approval, suspension and reinstatement
+- Subscription plans, add-ons and free trial with feature locks and student limits
+- Fail-closed RBAC: per-college roles, privileges per API route, privilege-driven sidebar menus
+- Programs, courses, applications (with return-for-correction and resubmit), admission profiles with education levels and documents
+- Students (with Excel import), fee challans (PDF), installments, payment slips, statements and reports
+- Class timetables per academic term, program, semester and shift
+- CMS for each college's public site (pages, menus, banners, announcements, media library, rich text editor)
+- Per-college branding (colour, logo, favicon) and settings, with platform-wide policies
+- Audit log of logins and data changes
+- Dark/light mode
 
-## Project Structure
+## Project structure
 
 ```
-fullstack-app/
-├── backend/             # Laravel 11 API
-│   ├── app/Http/        # Controllers, Middleware
-│   ├── config/site.php  # App branding config
-│   ├── database/        # Migrations & Seeders
-│   ├── routes/          # api.php, web.php
-│   └── .env.example
-├── frontend/            # React SPA
-│   ├── src/
-│   │   ├── components/  # Sidebar, Topbar, AppIcon, etc.
-│   │   ├── context/     # AuthContext, AppConfigContext
-│   │   ├── layouts/     # DashboardLayout
-│   │   └── pages/       # All CRUD & auth pages
-│   ├── vite.config.js
-│   └── package.json
-└── README.md
+College-Management-System/
+├── backend/                  Laravel 11 API
+│   ├── app/
+│   │   ├── Http/Controllers/  API controllers
+│   │   ├── Http/Middleware/   ResolveTenant, CheckPrivilege, EnsureTenantContext, EnforceTenantScope
+│   │   ├── Models/            Eloquent models (tenant models use the BelongsToTenant trait)
+│   │   ├── Services/          CollegeInitializationService, PolicyService, PlanGate, ChallanService, ...
+│   │   ├── Observers/         AuditObserver
+│   │   └── Console/Commands/  Artisan commands
+│   ├── bootstrap/app.php      Middleware aliases and the global API stack
+│   ├── config/                Including tenant.php, admission.php, timetable.php, site.php
+│   ├── database/              Migrations and idempotent seeders
+│   └── routes/api.php         All API routes
+├── frontend/                 React SPA
+│   └── src/
+│       ├── api.js             axios instance (auth token, X-College header, error toasts)
+│       ├── config/tenant.js   Detects the current college from subdomain or path
+│       ├── context/           AuthContext, AppConfigContext, PublicSiteContext
+│       ├── components/        DataTable, Sidebar, Topbar, PrivilegeRoute, RichTextEditor, ...
+│       ├── layouts/           DashboardLayout
+│       └── pages/             auth, platform, public, super-admin, college-admin, student, shared
+├── docs/                     BACKEND.md, FRONTEND.md, HANDOFF.md, deploy/
+├── CLAUDE.md                 Architecture rules and conventions
+└── RBAC_GUIDE.md, RBAC_QUICK_REFERENCE.md
 ```
 
----
+## How the frontend and backend connect
 
-## Prerequisites
+1. **API calls.** The SPA calls `/api/...`. In development, Vite (port 3000) proxies `/api` to Apache on port 80 with `changeOrigin: false`, so the original `Host` header (e.g. `uos.localhost:3000`) reaches Laravel.
+2. **Tenant resolution.** The `ResolveTenant` middleware runs first on every API request and binds the college as `app('current_college')`:
+   - `TENANT_MODE=subdomain` (local): the college comes from the host's subdomain.
+   - `TENANT_MODE=path` (server): the college comes from the `X-College` header, which the frontend derives from the URL path.
+   - No college slug resolves to the platform tenant. Unknown colleges return 404 and suspended colleges return 403; the frontend shows a dedicated page for each.
+3. **Authentication.** Login is by CNIC and password and returns a JWT. The frontend stores it and sends it as a `Bearer` token.
+4. **Authorization.** Every API route must have a matching `privileges` row (route + method) or `CheckPrivilege` returns 403. `GET /api/me` returns the user's privileges and menu; the frontend gates pages with `PrivilegeRoute` and buttons with `hasPrv(slug)`.
+5. **Data isolation.** Tenant models use the `BelongsToTenant` trait, which scopes queries by `college_id`, fills it in on create and checks it on route-model binding.
 
-- **PHP** >= 8.2
-- **Composer** (https://getcomposer.org)
-- **Node.js** >= 18 & **npm** (https://nodejs.org)
-- **MySQL** or **MariaDB** (XAMPP works great on Windows)
+## Running locally (Windows + XAMPP)
 
----
+### Prerequisites
 
-## Setup Instructions
+- XAMPP with PHP 8.2 and MySQL/MariaDB
+- Composer
+- Node.js 18+ and npm
+- PHP extensions enabled in `php.ini`: `gd`, `zip`, `mbstring`, `openssl`, `pdo_mysql`, `fileinfo`, `intl`
 
-### 1. Clone the Repository
+### 1. Database
 
-```bash
-git clone https://github.com/kashifshaikh-uos/starter-project.git
-cd starter-project
+In phpMyAdmin, create an empty database named **`college-system`** with collation `utf8mb4_unicode_ci`.
+
+### 2. Backend
+
 ```
-
-### 2. Backend Setup
-
-```bash
 cd backend
-
-# Install PHP dependencies
 composer install
-
-# Copy environment file
-cp .env.example .env
-
-# Generate app key
-php artisan key:generate
-
-# Generate JWT secret
-php artisan jwt:secret
+copy .env.example .env
 ```
 
-### 3. Configure Database
-
-Open `backend/.env` and update your database credentials:
+Edit `backend/.env` and set:
 
 ```env
 DB_CONNECTION=mariadb
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=laravel
-DB_USERNAME=root
-DB_PASSWORD=
+DB_DATABASE=college-system
+TENANT_MODE=subdomain
 ```
 
-> Create the database `laravel` in phpMyAdmin or MySQL CLI before proceeding.
+Fill in your own local database username and password. Then:
 
-### 4. Run Migrations & Seed
-
-```bash
+```
+php artisan key:generate
+php artisan jwt:secret
 php artisan migrate --seed
+php artisan storage:link
 ```
 
-This will create all tables and seed:
+### 3. Apache virtual host
 
-- **Super Admin** role with full privileges
-- **Admin user** — CNIC: `0000000000000`, Password: `password`
-- Settings menu with User, Role, and Privilege management
+The backend is served by XAMPP's Apache, **not** `php artisan serve`. In `xampp/apache/conf/extra/httpd-vhosts.conf`, add this as the **first** active vhost (adjust the path to your checkout):
 
-### 5. Start Backend Server
+```apache
+<VirtualHost *:80>
+    ServerName localhost
+    ServerAlias *.localhost
+    DocumentRoot "E:/XAMPP-NOV-2025/htdocs/College-Management-System/backend/public"
+    <Directory "E:/XAMPP-NOV-2025/htdocs/College-Management-System/backend/public">
+        AllowOverride All
+        Require all granted
+    </Directory>
 
-```bash
-php artisan serve
+    # Keep phpMyAdmin reachable
+    Alias /phpmyadmin "E:/XAMPP-NOV-2025/phpMyAdmin"
+    <Directory "E:/XAMPP-NOV-2025/phpMyAdmin">
+        AllowOverride All
+        Require all granted
+    </Directory>
+</VirtualHost>
 ```
 
-Backend will run at `http://localhost:8000`
+Restart Apache from the XAMPP control panel.
 
-### 6. Frontend Setup
+### 4. Frontend
 
-Open a **new terminal**:
-
-```bash
+```
 cd frontend
-
-# Install Node dependencies
 npm install
-
-# Start dev server
 npm run dev
 ```
 
-Frontend will run at `http://localhost:3000`
+The dev server runs on port 3000. No frontend `.env` file is needed for development. If `npm install` changes `frontend/package-lock.json`, don't commit that change (`git restore frontend/package-lock.json`).
 
-### 7. Login
+### 5. Open the app
 
-Open `http://localhost:3000` in your browser:
+| Area                     | URL                          |
+| ------------------------ | ---------------------------- |
+| Platform site / super admin | http://localhost:3000     |
+| College "uos"            | http://uos.localhost:3000    |
+| College "iba"            | http://iba.localhost:3000    |
 
-| Field    | Value           |
-| -------- | --------------- |
-| CNIC     | 1234567890123   |
-| Password | password        |
+The seeders create a super admin and test accounts for the seeded colleges. See `backend/database/seeders/` for the accounts, and change the seeded passwords before any real use.
 
----
+## Common tasks
 
-## Configuration
+- **After adding routes:** `php artisan route:clear`
+- **After changing config or seeing stale behaviour:** `php artisan config:clear` and `php artisan cache:clear`
+- **Running one seeder:** `php artisan db:seed --class=SeederName`
+- **Adding a privilege or menu:** add it to a seeder registered in `DatabaseSeeder` *and* to the role map in `CollegeInitializationService::seedRolePrivileges()`, run the seeder, then log in again (privileges load at `/me`).
+- **Tinker on Windows:** `cmd` mangles `php artisan tinker --execute` with `$`; use interactive `php artisan tinker` instead.
 
-App branding is configurable via `backend/.env`:
+## Deployment
 
-```env
-SITE_NAME="Admin Panel"
-SITE_SHORT_NAME="AP"
-SITE_ICON="shield"
-SITE_PRIMARY_COLOR="#4f46e5"
-```
+Production runs in path mode (`TENANT_MODE=path`) under `/cms/`. The frontend is built locally with `VITE_BASE_PATH` and `VITE_API_BASE_URL` set in `frontend/.env.production` (git-ignored) and uploaded to the server. See [docs/deploy/DEPLOY.md](docs/deploy/DEPLOY.md) and [docs/deploy/cms.htaccess.example](docs/deploy/cms.htaccess.example).
 
-Available icons: `shield`, `lock`, `cube`, `bolt`, `star`
+## Further documentation
 
-The frontend URL for redirects:
-
-```env
-FRONTEND_URL=http://localhost:3000
-```
-
----
-
-## API Routes
-
-All API routes are prefixed with `/api`.
-
-| Method | Endpoint                           | Auth | Description               |
-| ------ | ---------------------------------- | ---- | ------------------------- |
-| GET    | /app-config                        | No   | Get app branding config   |
-| POST   | /login                             | No   | Login with CNIC/password  |
-| POST   | /forgot-password                   | No   | Send password reset email |
-| POST   | /reset-password                    | No   | Reset password via token  |
-| GET    | /me                                | Yes  | Get current user + menu   |
-| POST   | /logout                            | Yes  | Logout                    |
-| POST   | /refresh                           | Yes  | Refresh JWT token         |
-| POST   | /change-password                   | Yes  | Change password           |
-| POST   | /change-role                       | Yes  | Switch active role        |
-| GET    | /users                             | Yes  | List users                |
-| POST   | /users                             | Yes  | Create user               |
-| GET    | /users/{id}                        | Yes  | Show user                 |
-| PUT    | /users/{id}                        | Yes  | Update user               |
-| POST   | /users/{id}/assign-roles           | Yes  | Assign roles to user      |
-| GET    | /roles                             | Yes  | List roles                |
-| POST   | /roles                             | Yes  | Create role               |
-| GET    | /roles/{id}                        | Yes  | Show role                 |
-| PUT    | /roles/{id}                        | Yes  | Update role               |
-| POST   | /roles/{id}/assign-privileges      | Yes  | Assign privileges to role |
-| GET    | /privileges                        | Yes  | List privileges           |
-| POST   | /privileges                        | Yes  | Create privilege          |
-| GET    | /privileges/{id}                   | Yes  | Show privilege            |
-| PUT    | /privileges/{id}                   | Yes  | Update privilege          |
-
----
+- [CLAUDE.md](CLAUDE.md) — architecture rules and frontend conventions
+- [docs/HANDOFF.md](docs/HANDOFF.md) — project status, setup notes and feature history
+- [docs/BACKEND.md](docs/BACKEND.md), [docs/FRONTEND.md](docs/FRONTEND.md)
+- [RBAC_GUIDE.md](RBAC_GUIDE.md), [RBAC_QUICK_REFERENCE.md](RBAC_QUICK_REFERENCE.md)
 
 ## License
 
