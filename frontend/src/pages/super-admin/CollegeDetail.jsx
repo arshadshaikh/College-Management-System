@@ -104,19 +104,8 @@ export default function CollegeDetail() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* College info */}
-        <div className="bg-white rounded-xl shadow-sm p-6">
-          <h2 className="font-semibold text-gray-900 mb-4">College Info</h2>
-          <dl className="space-y-2 text-sm">
-            <Row label="Name"     value={college.name} />
-            <Row label="Slug"     value={college.slug} />
-            <Row label="Email"    value={college.email} />
-            <Row label="Phone"    value={college.phone} />
-            <Row label="Address"  value={college.address} />
-            <Row label="City"     value={college.city} />
-            <Row label="Province" value={college.province} />
-          </dl>
-        </div>
+        {/* College info (editable by super admin) */}
+        <CollegeInfoCard college={college} canEdit={hasPrv('colleges.update')} onSaved={load} />
 
         {/* Status info */}
         <div className="bg-white rounded-xl shadow-sm p-6">
@@ -433,7 +422,125 @@ function SubscriptionCard({ college, onSaved }) {
   );
 }
 
-function Row({ label, value }) {
+const INFO_FIELDS = [
+  { key: 'name',     label: 'Name',     required: true, max: 255 },
+  { key: 'email',    label: 'Email',    required: true, max: 255, type: 'email' },
+  { key: 'phone',    label: 'Phone',    max: 20 },
+  { key: 'address',  label: 'Address',  max: 500 },
+  { key: 'city',     label: 'City',     max: 100 },
+  { key: 'province', label: 'Province', max: 100 },
+];
+
+// College details card. Super admin can edit everything except the slug (the college's address).
+function CollegeInfoCard({ college, canEdit, onSaved }) {
+  const pick = () => Object.fromEntries(INFO_FIELDS.map((f) => [f.key, college[f.key] ?? '']));
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState(pick);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const start = () => { setForm(pick()); setErrors({}); setEditing(true); };
+  const cancel = () => { setEditing(false); setErrors({}); };
+  const change = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => (e[k] ? { ...e, [k]: undefined } : e));
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const body = Object.fromEntries(INFO_FIELDS.map((f) => [f.key, form[f.key].trim() || null]));
+      await api.put(`/colleges/${college.id}`, body);
+      toast.success('College details saved.');
+      setEditing(false);
+      await onSaved();   // reload: the update response has no documents/users/plan
+    } catch (err) {
+      if (err.response?.status === 422) {
+        setErrors(err.response.data?.errors ?? {});
+        toast.error('Please fix the highlighted fields.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm p-6">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2 className="font-semibold text-gray-900">College Info</h2>
+          {canEdit && (
+            <button type="button" onClick={start} className="text-sm text-indigo-600 font-medium hover:underline">
+              Edit
+            </button>
+          )}
+        </div>
+        <dl className="space-y-2 text-sm">
+          <Row label="Name"     value={college.name} />
+          <Row label="Slug"     value={college.slug} />
+          <Row label="Email"    value={college.email} plain />
+          <Row label="Phone"    value={college.phone} />
+          <Row label="Address"  value={college.address} />
+          <Row label="City"     value={college.city} />
+          <Row label="Province" value={college.province} />
+        </dl>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={save} className="bg-white rounded-xl shadow-sm p-6 space-y-4" noValidate>
+      <h2 className="font-semibold text-gray-900">Edit College Info</h2>
+
+      <div>
+        <span className="block text-xs font-medium text-gray-600">Slug</span>
+        <div className="mt-1 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-600">{college.slug}</div>
+        <p className="mt-1 text-xs text-gray-400">The slug is the college's web address and can't be changed.</p>
+      </div>
+
+      {INFO_FIELDS.map((f) => (
+        <label key={f.key} className="block">
+          <span className="text-xs font-medium text-gray-600">
+            {f.label}{f.required && <span className="text-red-500"> *</span>}
+          </span>
+          <input
+            type={f.type ?? 'text'}
+            value={form[f.key]}
+            maxLength={f.max}
+            onChange={(e) => change(f.key, e.target.value)}
+            aria-invalid={!!errors[f.key]}
+            className={`mt-1 w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+              errors[f.key] ? 'border-red-400' : 'border-gray-300'
+            }`}
+          />
+          {errors[f.key] && <p className="mt-1 text-xs text-red-600">{errors[f.key][0]}</p>}
+        </label>
+      ))}
+
+      <div className="flex gap-3 pt-1">
+        <button type="submit" disabled={saving}
+          className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" onClick={cancel} disabled={saving}
+          className="px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Row({ label, value, plain = false }) {
+  if (plain) {
+    return (
+      <div className="flex justify-between gap-4">
+        <dt className="text-gray-500">{label}</dt>
+        <dd className="text-gray-900 text-right break-all">{value || '—'}</dd>
+      </div>
+    );
+  }
   return (
     <div className="flex justify-between gap-4">
       <dt className="text-gray-500">{label}</dt>
