@@ -5,6 +5,7 @@ import api from '../../api';
 import { PORTAL } from '../../config/app';
 import { useAuth } from '../../context/AuthContext';
 import ApplicantProfile from './ApplicantProfile';
+import ApplicationTimeline from '../../components/ApplicationTimeline';
 
 const STATUS_STYLES = {
   submitted:    'bg-blue-50 text-blue-700',
@@ -272,6 +273,14 @@ export default function ApplicationDetail() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Timeline (keyed on status/updated_at so it refetches after review actions) */}
+      {hasPrv('applications.timeline') && (
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <h2 className="font-semibold text-gray-900 mb-4">Timeline</h2>
+          <ApplicationTimeline key={`${app.id}-${app.status}-${app.updated_at}`} applicationId={app.id} />
         </div>
       )}
     </div>

@@ -428,6 +428,149 @@ class ApplicationController extends Controller
         ]);
     }
 
+    // ── Student / college admin: status timeline of one application ──
+    // GET /api/applications/{application}/timeline
+    // Built from the audit log (status changes, approve/reject/withdraw, shift changes) plus the
+    // application's own dates for history recorded before the audit observer existed (19 Nov 2026).
+    // Students may only see their own applications; they see "You" / "Admissions office", never
+    // staff names, IP addresses or browsers. Staff see names.
+    public function timeline(Request $request, Application $application)
+    {
+        $viewer    = $request->user();
+        $isStudent = $viewer->user_type === 'student';
+
+        if ($isStudent && (int) $application->student_id !== (int) $viewer->id) {
+            return response()->json(['message' => 'This is not your application.'], 403);
+        }
+
+        $logs = AuditLog::with('user:id,name,user_type')
+            ->where('auditable_type', Application::class)
+            ->where('auditable_id', $application->id)
+            ->orderBy('created_at')->orderBy('id')
+            ->get();
+
+        $shifts = app(TimetableService::class);
+        $events = [];
+        $lastStatusIdx = null;
+
+        // Add a status step. The observer's "application.updated" and an explicit entry such as
+        // "application.approved" are written by the same request: merge them into one step.
+        $addStatus = function (string $status, $at, $user, ?string $note = null, ?string $detail = null) use (&$events, &$lastStatusIdx) {
+            if ($lastStatusIdx !== null) {
+                $last = &$events[$lastStatusIdx];
+                if ($last['status'] === $status && abs($last['at']->diffInSeconds($at)) <= 10) {
+                    $last['note']   ??= $note;
+                    $last['detail'] ??= $detail;
+                    $last['user']   ??= $user;
+                    return;
+                }
+                unset($last);
+            }
+            $events[] = ['type' => 'status', 'status' => $status, 'at' => $at, 'user' => $user,
+                         'note' => $note, 'detail' => $detail, 'approximate' => false];
+            $lastStatusIdx = array_key_last($events);
+        };
+
+        foreach ($logs as $log) {
+            $new = $log->new_values ?? [];
+            $old = $log->old_values ?? [];
+
+            switch ($log->action) {
+                case 'application.created':
+                    $addStatus($new['status'] ?? 'submitted', $log->created_at, $log->user);
+                    break;
+                case 'application.updated':
+                    if (isset($new['status'])) {
+                        $addStatus($new['status'], $log->created_at, $log->user,
+                            $new['status'] === 'returned' ? ($new['correction_note'] ?? null)
+                                : ($new['status'] === 'rejected' ? ($new['rejection_reason'] ?? null) : null));
+                    }
+                    break;
+                case 'application.approved':
+                    $addStatus('approved', $log->created_at, $log->user, null,
+                        !empty($new['challan_no']) ? "Fee challan {$new['challan_no']} issued" : null);
+                    break;
+                case 'application.rejected':
+                    $addStatus('rejected', $log->created_at, $log->user, $new['reason'] ?? null);
+                    break;
+                case 'application.withdrawn':
+                    $addStatus('withdrawn', $log->created_at, $log->user);
+                    break;
+                case 'application.shift_changed':
+                    $events[] = ['type' => 'shift', 'status' => null, 'at' => $log->created_at, 'user' => $log->user,
+                        'note' => null, 'approximate' => false,
+                        'detail' => 'Shift: ' . $shifts->shiftLabel($old['shift'] ?? null) . ' → ' . $shifts->shiftLabel($new['shift'] ?? null)];
+                    break;
+            }
+        }
+
+        // Older applications: no "created" entry, so add the first submission from the record itself.
+        $hasCreatedLog = $logs->contains('action', 'application.created');
+        $firstStatus   = collect($events)->firstWhere('type', 'status');
+        if (!$firstStatus || $firstStatus['status'] !== 'submitted') {
+            array_unshift($events, ['type' => 'status', 'status' => 'submitted', 'at' => $application->created_at,
+                'user' => $application->student, 'note' => null, 'detail' => null, 'approximate' => false]);
+        }
+
+        // The current status was reached without a logged step (before the observer): show it with its best date.
+        $lastStatus = collect($events)->where('type', 'status')->last();
+        if ($application->status !== 'draft' && $lastStatus['status'] !== $application->status) {
+            $events[] = ['type' => 'status', 'status' => $application->status,
+                'at' => $application->reviewed_at ?? $application->updated_at, 'user' => null,
+                'note' => $application->status === 'returned' ? $application->correction_note
+                    : ($application->status === 'rejected' ? $application->rejection_reason : null),
+                'detail' => null, 'approximate' => true];
+        }
+
+        $labels = [
+            'draft' => 'Draft', 'submitted' => 'Submitted', 'under_review' => 'Under review',
+            'shortlisted' => 'Shortlisted', 'returned' => 'Returned for correction',
+            'approved' => 'Approved', 'rejected' => 'Rejected', 'withdrawn' => 'Withdrawn',
+        ];
+
+        $seenSubmit = false;
+        $out = [];
+        foreach ($events as $e) {
+            $label = $e['type'] === 'shift' ? 'Shift changed' : ($labels[$e['status']] ?? ucfirst(str_replace('_', ' ', $e['status'])));
+            if ($e['status'] === 'submitted') {
+                if ($seenSubmit) $label = 'Resubmitted';
+                $seenSubmit = true;
+            }
+
+            $u = $e['user'];
+            if (!$u) {
+                $actor = null;
+            } elseif ((int) $u->id === (int) $application->student_id) {
+                $actor = $isStudent ? 'You' : $u->name . ' (applicant)';
+            } else {
+                $actor = $isStudent ? 'Admissions office' : $u->name;
+            }
+
+            $out[] = [
+                'type'        => $e['type'],
+                'status'      => $e['status'],
+                'label'       => $label,
+                'at'          => $e['at']?->toIso8601String(),
+                'actor'       => $actor,
+                'note'        => $e['note'],
+                'detail'      => $e['detail'],
+                'approximate' => $e['approximate'],
+            ];
+        }
+
+        return response()->json([
+            'application' => [
+                'id'             => $application->id,
+                'application_no' => $application->application_no,
+                'status'         => $application->status,
+                'program'        => $application->program?->name,
+            ],
+            'events'  => $out,
+            // True when the application predates full audit logging: earlier steps may be missing.
+            'partial' => !$hasCreatedLog,
+        ]);
+    }
+
     // ── College admin: secure document download ───────────────────
     // GET /api/documents/{document}/download
     public function downloadDocument(Request $request, Document $document)

@@ -63,14 +63,17 @@ class ProgramPrivilegeSeeder extends Seeder
             ['slug' => 'applications.my',             'name' => 'My applications',          'route' => '/api/applications/my',                    'method' => 'GET'],
             ['slug' => 'applications.store',          'name' => 'Submit application',       'route' => '/api/applications',                       'method' => 'POST'],
             ['slug' => 'applications.withdraw',       'name' => 'Withdraw application',     'route' => '/api/applications/{id}/withdraw',         'method' => 'POST'],
+
+            // Applications — both sides (students: own applications only, checked in the controller)
+            ['slug' => 'applications.timeline',       'name' => 'View application timeline', 'route' => '/api/applications/{id}/timeline',       'method' => 'GET'],
         ];
 
         $allPrivilegeIds       = [];
         $adminPrivilegeIds     = [];
         $studentPrivilegeIds   = [];
 
-        $adminSlugs  = ['programs.index','programs.store','programs.show','programs.update','programs.destroy','programs.fee-structures','programs.fee-structures.update','programs.fee-structures.destroy','applications.index','applications.show','applications.review','applications.approve','applications.reject','applications.return','documents.download'];
-        $studentSlugs = ['programs.index','programs.show','applications.my','applications.store','applications.withdraw','applications.resubmit'];
+        $adminSlugs  = ['programs.index','programs.store','programs.show','programs.update','programs.destroy','programs.fee-structures','programs.fee-structures.update','programs.fee-structures.destroy','applications.index','applications.show','applications.review','applications.approve','applications.reject','applications.return','documents.download','applications.timeline'];
+        $studentSlugs = ['programs.index','programs.show','applications.my','applications.store','applications.withdraw','applications.resubmit','applications.timeline'];
 
         foreach ($privileges as $priv) {
             $privId = DB::table('privileges')->where('slug', $priv['slug'])->value('id');
