@@ -67,6 +67,20 @@ College-Management-System/
 4. **Authorization.** Every API route must have a matching `privileges` row (route + method) or `CheckPrivilege` returns 403. `GET /api/me` returns the user's privileges and menu; the frontend gates pages with `PrivilegeRoute` and buttons with `hasPrv(slug)`.
 5. **Data isolation.** Tenant models use the `BelongsToTenant` trait, which scopes queries by `college_id`, fills it in on create and checks it on route-model binding.
 
+## API overview
+
+All routes are in [backend/routes/api.php](backend/routes/api.php) under the `/api` prefix. They fall into these middleware groups:
+
+| Group | Middleware | Examples |
+| ----- | ---------- | -------- |
+| Open | none | `GET /app-config` (name, colour, logo for the current site), `POST /colleges/register`, `GET /public/colleges` |
+| Auth (rate-limited) | `throttle:5,1` | `POST /login`, `/forgot-password`, `/reset-password` |
+| College public site | `tenant` + throttle | `POST /register` (student sign-up), `GET /college-info`, `GET /public/settings`, `/public/pages`, `/public/menus`, `/public/banners`, `/public/announcements`, `/public/programs` |
+| Platform | `auth:api`, `privilege` | `GET /me`, `/logout`, `/refresh`, `/change-password`, `/change-role`; users, roles, privileges, privilege groups; colleges (approve, reject, suspend, reinstate, plan); college admins; plans and add-ons; required document types; audit logs |
+| College (tenant-scoped) | `auth:api`, `privilege`, `tenant`, `tenant.scope` | programs and fee structures, courses, timetable, profile, applications, students (incl. import), challans (incl. bulk, PDF, slips), payments, reports, dashboard, CMS (pages, menus, banners, announcements, media), settings, student `my-*` endpoints |
+
+For the full, current list run `php artisan route:list --path=api`. Every route outside the open, auth and public groups needs a matching `privileges` row (see [RBAC_GUIDE.md](RBAC_GUIDE.md)).
+
 ## Running locally (Windows + XAMPP)
 
 ### Prerequisites
@@ -149,6 +163,40 @@ The dev server runs on port 3000. No frontend `.env` file is needed for developm
 | College "iba"            | http://iba.localhost:3000    |
 
 The seeders create a super admin and test accounts for the seeded colleges. See `backend/database/seeders/` for the accounts, and change the seeded passwords before any real use.
+
+## Configuration
+
+### Site branding (`SITE_*`)
+
+These `backend/.env` keys feed `config/site.php` and are returned by `GET /api/app-config`. They are **defaults only**: most branding now comes from the database.
+
+```env
+SITE_NAME="Admin Panel"
+SITE_SHORT_NAME="AP"
+SITE_ICON="shield"
+SITE_PRIMARY_COLOR="#4f46e5"
+```
+
+| Key | Used when |
+| --- | --------- |
+| `SITE_NAME`, `SITE_SHORT_NAME` | Only if there is no platform tenant or it has no name. Colleges use their own name and slug; the main site uses the platform college's name and initials. |
+| `SITE_ICON` | The app icon when no logo is set. One of `shield`, `lock`, `cube`, `bolt`, `star`. |
+| `SITE_PRIMARY_COLOR` | The main site's colour, and any college that hasn't set a `primary_color` in Settings. |
+
+Each college's colour, logo and favicon are set in the app under **Settings → Branding**.
+
+### Frontend URL (`FRONTEND_URL`)
+
+```env
+FRONTEND_URL=http://localhost:3000
+```
+
+Used for:
+- The allowed CORS origin (`config/cors.php`).
+- The link in password-reset emails (`/reset-password?token=...`).
+- The redirect from the backend's web root (`/`) to the frontend.
+
+In development the Vite proxy makes API calls same-origin, so CORS rarely matters locally. On the server, set it to the deployed frontend URL.
 
 ## Common tasks
 
