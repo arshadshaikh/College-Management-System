@@ -405,15 +405,27 @@ class ApplicationController extends Controller
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
-        if (!in_array($application->status, ['draft', 'submitted'])) {
+        // Withdrawable while it is with the student or not yet picked up for review.
+        // Keep in sync with WITHDRAWABLE in frontend/src/pages/student/MyApplications.jsx.
+        if (!in_array($application->status, ['draft', 'submitted', 'returned'])) {
             return response()->json([
                 'message' => 'Application can only be withdrawn before review starts.',
             ], 422);
         }
 
-        $application->update(['status' => 'withdrawn']);
+        DB::transaction(function () use ($application) {
+            $old = $application->status;
+            $application->update(['status' => 'withdrawn']);
 
-        return response()->json(['message' => 'Application withdrawn.']);
+            AuditLog::record('application.withdrawn', $application,
+                ['application_no' => $application->application_no, 'status' => 'withdrawn'],
+                ['status' => $old]);
+        });
+
+        return response()->json([
+            'message'     => 'Application withdrawn.',
+            'application' => $application->fresh()->load('program'),
+        ]);
     }
 
     // ── College admin: secure document download ───────────────────
