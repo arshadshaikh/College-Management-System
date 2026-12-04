@@ -1,7 +1,7 @@
 # Project Handoff — Multi-tenant College Admission SaaS
 
 Paste this into the first message of a new chat (or commit it as `docs/HANDOFF.md`) so Claude has full context.
-Last updated: 19 Nov 2026.
+Last updated: 5 Dec 2026.
 
 ## 1. What this is
 Multi-tenant college-admission SaaS for ANY university. **Laravel 11 (PHP 8.2) + React 19 (Vite 6, React Router 7, Tailwind 4, axios, react-hot-toast).**
@@ -11,7 +11,7 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 - Repo: `https://github.com/arshadshaikh/College-Management-System.git` (private), branch `main`, root has `backend/` and `frontend/`. **GitHub account that owns it: `arshadshaikh` (hotmail email).** A different GitHub login (`arshadalishaikh`) is NOT allowed to push — if a push returns 403, clear the saved Windows credential and sign in as `arshadshaikh`.
 - Local (laptop 1): `D:\xampp-8.2\htdocs\College-Management-System`. Local (laptop 2, current): `E:\XAMPP-NOV-2025\htdocs\College-Management-System` (PHP 8.2.12, Node 24, Composer 2.9, Git 2.52).
 - Live (cPanel): `https://developer.usindh.edu.pk/cms/` — project is a git clone at `~/public_html/cms/` (user `developer2021`, DB `developer2021_cms`).
-- Last commit pushed and deployed: `38dcaeb` (class timetable, 19 Nov 2026). Earlier: `48ab21c` (public programs page). Earlier: `13ea8f3` (seeder fixes). Server code and built frontend are both at this state.
+- `main` is at `7c2bb2e` (2 Dec 2026). Last deploy recorded here: `38dcaeb` (class timetable, 19 Nov 2026). **Which of the 20 Nov – 2 Dec commits are deployed, and which of their migrations/seeders ran on the server, is not recorded — owner to confirm** (see section 6 "Fees, reports, dashboards and subscription plans"). `7c2bb2e` itself is a server fix (`backend/public/index.php` reads the base path from the mod_rewrite env because the host disabled `SetEnv`), so it was probably made against the live server.
 
 ## 2. Status
 **Live on server and verified:** auth, college onboarding, programs/applications, fee structures, students (+Excel import), CMS, public college sites, audit logs, path-mode tenancy, full challan redesign (4-copy landscape PDF), and the **policy toggles** (auto-generate first challan on approval; late fee = off/flat/per_week/per_month + amount + from_day_one/full_period; computed on-demand when a challan is viewed). Settings UI has a "Fees & Challans" section. SettingsBackfillSeeder, AdminCrudPrivilegeSeeder, DocumentTypePrivilegeSeeder have been run on the server.
@@ -20,7 +20,12 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 
 **Admission-profile work (section 6) and the platform site:** **Deployed 13 Nov 2026** (server at a76de0d, then baec6d0): all 9 admission-profile migrations and the seeders (PlatformTenantSeeder, SettingsBackfillSeeder, StudentDocumentTypeSeeder, ProfilePrivilegeSeeder, ProgramPrivilegeSeeder, MenuSeeder, PlatformPageSeeder) ran on the server. baec6d0 fixed api.js 401 redirect (was `/login`, broke under `/cms/<college>`; now only portal pages redirect to their own login). After deploy: uos renamed to University of Sindh via tinker; IBCC Equivalence Certificate added via super admin UI on the server too (matric, Only for O Level, Active; not seeded). Live frontend build index-5QftF8oG.js (includes baec6d0). Verified live: main site, wrong password shows "Invalid CNIC or password", portal shows University of Sindh, student profile with per-level certificates.
 
-**In progress locally (NOT pushed/deployed): M.Phil/PhD admission profile** — see section 6 "Progress". Local commits after `48ab21c`, starting `dd44ec8`.
+**Admission profile (section 6):** pushed and deployed (see the dated notes in section 6).
+
+**Open pull requests (5 Dec 2026), not merged:**
+- #1 `docs/update-readme` — root README rewritten for the current multi-tenant setup (stack, structure, local XAMPP setup, API overview, `SITE_*` / `FRONTEND_URL`). Docs only.
+- #2 `fix/duplicate-register-route` — `POST /api/register` was defined twice in `routes/api.php`; Laravel used only `StudentAuthController@register` (tenant group), so the `AuthController` route and `register()` method were dead code and are removed. Sign-up unchanged. Deploy = git pull + `php artisan route:clear`.
+- This HANDOFF update is on branch `docs/update-handoff`.
 
 ## 3. Deploy recipe (server)
 1. `cd ~/public_html/cms && git pull origin main`
@@ -55,14 +60,14 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 - Migration `2026_08_25_000001.php` has a non-standard name. Do not rename.
 - PDF: DomPDF cannot keep 4 table cells in a row; the challan uses absolutely-positioned copies on a landscape page. mpdf is the fallback.
 
-## 6. Admission-profile feature — built locally (not pushed/deployed)
+## 6. Feature notes (admission profile first; later sections are dated)
 Existing code facts:
 - `student_profiles`: user_id, college_id, registration_no, father_name (required), cnic, date_of_birth, gender, nationality, religion, permanent_address, emergency_contact, and FLAT `matric_*` / `inter_*` columns (marks, board, year).
 - `documents`: college_id, application_id (required), student_id, `document_type` = fixed ENUM (cnic, matric_certificate, inter_certificate, domicile, photo, character_certificate, other), file fields, verification_status/notes/verified_by/at. Model hides `stored_path`, exposes `url` via route `documents.download`.
 - `required_document_types` (super-admin configurable): scope, name, slug, is_mandatory, allowed_mime_types, max_size_kb, max_dimension, is_active, sort_order. The enum and this table are NOT linked.
 (The facts above describe the code BEFORE this feature; see Progress for what changed.)
 
-### Progress (as of 10 Nov 2026, local laptop 2, committed locally, not pushed)
+### Progress (as of 10 Nov 2026; pushed and deployed 13 Nov, see section 2)
 Done and tested:
 - `student_profiles` + domicile_province/district, prc_no, marital_status, present_address (mobile dropped: `users.phone` is the mobile).
 - `student_educations` table + `StudentEducation` model; `User::educations()`, `User::profileDocuments()` (documents with NULL application_id), `Document::scopeProfile()`.
@@ -90,7 +95,7 @@ Done and tested:
 - Certificates per education level (C4–C6, 13 Nov 2026): `required_document_types.education_level` (level key) and `education_system` (NULL = all systems). Super admin's Document Type form (scope Applicant Profile) has **Education Level** and **Only for** dropdowns (`?with_levels=1` returns the level + systems catalog). StudentDocumentTypeSeeder seeds Pass + Marks for matric/intermediate and Degree + Transcript for bachelors/masters/mphil; IBCC Equivalence Certificate (matric, only o_level) was added via the UI. Level documents follow college Required/Optional/Not asked (default Required) and count only when their level is required (college baseline + program extras). `ApplicantProfileService::levels()` returns each level's `documents`; completeness filters by the row's system.
 - O Level / A Level: `config/admission.php` levels have `systems` (matric: ssc, o_level; intermediate: hssc, a_level; `grades => true` for O/A). `student_educations.system` + `grades_summary`. Student picks Qualification buttons on the row; O/A Level hides Result Type, asks grades plus IBCC equivalent total/obtained marks (same marks columns). Admin Education table shows the system, "IBCC equivalent" and grades, with a Documents column per level.
 - Student documents: DocumentCard (thumbnail, preview modal, drag-and-drop, % progress, replace, inline remove). DELETE `/api/profile/documents/{id}` (privilege `profile.documents.destroy`, refuses verified files).
-Remaining: application status timeline + Withdraw button with confirmation → college name edit for super admin, sidebar icon for fa-user, "profile complete, you can apply" text while locked.
+Remaining: see section 8 "Admission profile leftovers".
 
 ### Platform (main-domain) site — pushed to GitHub 12 Nov 2026 (commit 1d13d2a), NOT deployed (deploy after certificates are finished)
 - Main domain resolves to a `colleges` row with `is_platform = true` (ResolveTenant). Seeded by `PlatformTenantSeeder` (slug `_platform`, registered after CollegeSeeder). So the existing CMS (pages, menus, banners, settings, media) serves the main site; super admin edits it from `localhost:3000/portal/cms/...` (MenuSeeder `menu.cms` roles now include `super_admin`). No new privileges.
@@ -146,6 +151,25 @@ Remaining: application status timeline + Withdraw button with confirmation → c
 - `AuditLogList.jsx`: area/action/user/date filters, coloured badges, record label, failed-login CNIC + reason, View modal with old (red) / new (green) values.
 - No migrations, settings or privileges. Deploy = git pull, clear caches, rebuild frontend. Files: `/mnt/project-files/audit-logs/step1..4/`.
 
+### Fees, reports, dashboards and subscription plans — committed 19 Nov – 2 Dec 2026 (on `main`; deploy state not recorded)
+Summarised from commit messages; details are in the code and `git log 38dcaeb..7c2bb2e`.
+- **Admission profile:** approved students edit only the contact fields chosen in Settings (`88f1648`, see above); Matric/Intermediate "group" is a required dropdown (`b61b7bc`, `27511e3`; migration `add_study_group_to_student_educations`).
+- **Programs:** semester or annual exam scheme with "Part" labels (`488a2eb`).
+- **Fee types:** managed per college in Settings with ordering (`5380d56`, `67bd249`); exam fees by candidate (regular/private) and exam (regular/failure) (`5dd2126`, `402260e`); fee types students can request at a fixed amount → **service challans** (`9dd35a7`, `41aad70`; setting `service_challan_due_days`).
+- **Challans:** for any student, with or without an application; no Rs. 0 challans; New Challan screen and challan search (`0c21663`, `6ce021d`); PDF logo found when the site runs in a sub-folder (`bb58063`); student challan page shows title, program and fee lines (`9cdeba1`); migration `backfill_challan_items_from_breakdown`.
+- **Bill a Class:** bulk challans for a program Part/Semester with preview and duplicate guard (`28e9da1`).
+- **Installments:** split a challan into parts with their own due dates (`f2b80a5`, `689f438`; setting `max_installments`).
+- **Payment slips:** admin review queue with approve/reject + reason, slip status for students, ownership checks on slip and challan PDF downloads (`ff8fb2f`, `bd1d81d`).
+- **Reports:** Fee Defaulters (filters, summary, CSV) (`8493621`); Fee Collection (daily/period totals by fee type and method, PDF) (`08b211f`).
+- **Students:** Excel import (`0b9c928`); list count tiles (`8c7a786`); fee statement for admin and student, with PDF (`7c4518a`, `a48ce54`).
+- **Dashboards:** student dashboard (card, fee figures, folding admission steps) (`aabf54b`); college admin dashboard (`c9d33c8`).
+- **Settings:** tabbed page with save bar, moved out of CMS (`15d4204`); per-college time zone (`3dedec3`; setting `timezone`, default `Asia/Karachi`; ResolveTenant applies it per request).
+- **Subscription plans:** plans, add-ons and free trial; super admin assigns a plan per college; feature locks, student limit, read-only after grace period, suspended message; free plan (`27869d8`, `4e9bdc6`, `f1ed32e`; `config/plans.php`, `App\Services\PlanGate`). `27869d8` also fixed the missing Reinstate privilege.
+- **Affiliated colleges:** added then removed — each tenant is one college (`ae6760c`, `fbc1817`, `030bcb8`; the drop migration removes the table).
+- New migrations (all dated 2026_11_20 – 2026_11_30): `add_scheme_to_programs_table`, `create_fee_types_table`, `allow_challans_without_application`, `add_candidate_and_exam_type_to_fees`, `create_affiliated_colleges_table`, `add_service_amount_to_fee_types`, `drop_affiliated_colleges`, `add_study_group_to_student_educations`, `add_slip_status_to_payments`, `backfill_challan_items_from_breakdown`, `add_installments_to_challans`, `create_plans_table`, `create_addons_tables`, `add_is_free_to_plans`.
+- New seeders (all registered in DatabaseSeeder): `ServiceChallanPrivilegeSeeder`, `ReportPrivilegeSeeder`, `BulkChallanPrivilegeSeeder`, `PaymentSlipPrivilegeSeeder`, `InstallmentPrivilegeSeeder`, `DashboardPrivilegeSeeder`, `StatementPrivilegeSeeder`, `PlanSeeder`, `StudentPrivilegeSeeder`. Changed: `CollegePrivilegeSeeder`, `ProgramPrivilegeSeeder`, `MenuSeeder`, `SettingsBackfillSeeder`.
+- **Deploy, if not done yet:** git pull; `php artisan migrate`; run the new seeders above plus `CollegePrivilegeSeeder`, `ProgramPrivilegeSeeder`, `MenuSeeder`, `SettingsBackfillSeeder`; clear caches; rebuild the frontend locally and upload. Check `CollegeInitializationService::seedRolePrivileges` covers the new privileges for newly approved colleges.
+
 ## 7. Design principle and working style (from the owner)
 - Product is for ANY university: configure DATA (document types, levels, policies, fee rules) in the DB, controllable from settings; keep LOGIC in code; abstract structure only when a second real case appears. Build one feature to polished before the next.
 - **One step at a time, then wait for pasted output.** Keep steps small. Work and test on the LOCAL laptop; the server is only for deploying finished, pushed work.
@@ -155,5 +179,11 @@ Remaining: application status timeline + Withdraw button with confirmation → c
 - Server: `proc_open` disabled; `artisan about` and composer post-scripts print harmless errors; `throttle:5,1` login limiter uses DB cache (reset with `php artisan cache:clear`). Deploy docs: `docs/deploy/DEPLOY.md`.
 
 ## 8. Backlog
-Timetable follow-ups (not started): sections (A/B), teacher accounts + attendance, promoting students to the next semester, curriculum versions per batch. Full audit logging has its own thread.
-Admission-profile feature (above) → then: edit-in-place UI for challan items (PUT endpoint exists), re-add QR to challan PDF, manual-challan conditional-fee UI, public site: programs fee display, CMS multi-banner, per-tenant favicon/title, rate-limit tuning, change seeded `Admin1234`, JWT TTL, near-zero test coverage, fix the 401 redirect that drops the `/cms` base path (goes to site-root `/login` → 404), programs list "Student" column shows "…", `groups` inconsistency `admission` vs `admissions` in settings (cosmetic), LMS as a separate future phase.
+(Checked against the code on 5 Dec 2026.)
+- **Admission profile leftovers:** application status timeline; **Withdraw** button with confirmation for students (backend `POST /api/applications/{id}/withdraw` exists, no student button yet); super admin edit of a college's name (backend `PUT /api/colleges/{id}` exists, no edit form in CollegeDetail yet); sidebar icon for `fa-user`; "profile complete, you can apply" text while locked.
+- **Fees/challans:** edit an item's amount in place (ChallanDetail can add, reorder and delete lines; PUT is only used for move); QR on challan PDF (ChallanController still builds `qrData`, but no view renders it); manual-challan conditional-fee UI; public site: program fee display.
+- **Timetable follow-ups (not started):** sections (A/B), teacher accounts + attendance, promoting students to the next semester, curriculum versions per batch.
+- **Hardening:** change seeded `Admin1234`, JWT TTL, rate-limit tuning, near-zero test coverage.
+- **Small fixes:** programs list "Student" column shows "…"; settings `group` inconsistency `admission` vs `admissions` (cosmetic).
+- **Probably done, verify and drop:** CMS multi-banner (home hero slider of all active banners, 15 Nov); per-tenant favicon/title (15 Nov); 401 redirect dropping `/cms` (fixed in `baec6d0`, 13 Nov).
+- **Later:** LMS as a separate phase.
