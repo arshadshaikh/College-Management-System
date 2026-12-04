@@ -11,7 +11,7 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 - Repo: `https://github.com/arshadshaikh/College-Management-System.git` (private), branch `main`, root has `backend/` and `frontend/`. **GitHub account that owns it: `arshadshaikh` (hotmail email).** A different GitHub login (`arshadalishaikh`) is NOT allowed to push — if a push returns 403, clear the saved Windows credential and sign in as `arshadshaikh`.
 - Local (laptop 1): `D:\xampp-8.2\htdocs\College-Management-System`. Local (laptop 2, current): `E:\XAMPP-NOV-2025\htdocs\College-Management-System` (PHP 8.2.12, Node 24, Composer 2.9, Git 2.52).
 - Live (cPanel): `https://developer.usindh.edu.pk/cms/` — project is a git clone at `~/public_html/cms/` (user `developer2021`, DB `developer2021_cms`).
-- **Server = `main` at `30febf3` (verified 5 Dec 2026):** server `git log` shows `30febf3` (PR #5); the live site serves the matching frontend build (`/cms/assets/index-brLUlnaZ.js`, contains the Withdraw UI). Earlier the same day `git pull` on the server fast-forwarded `7c2bb2e..d31d78f`; `php artisan migrate:status` shows all 60 migrations Ran (incl. every 2026_11_20 – 2026_11_30 one); one privilege from each of the 9 new November seeders exists in the server DB; `route:list --path=api/register` shows only `StudentAuthController@register`. The 20 Nov – 2 Dec work (section 6) is therefore deployed.
+- **Server = `main` at `44d97c7` (verified 5 Dec 2026):** server `git log` shows `44d97c7` (PR #7); the live site serves the matching frontend build (`/cms/assets/index-R5qfle9C.js`, contains the Withdraw UI and the college edit form). Earlier the same day `git pull` on the server fast-forwarded `7c2bb2e..d31d78f`; `php artisan migrate:status` shows all 60 migrations Ran (incl. every 2026_11_20 – 2026_11_30 one); one privilege from each of the 9 new November seeders exists in the server DB; `route:list --path=api/register` shows only `StudentAuthController@register`. The 20 Nov – 2 Dec work (section 6) is therefore deployed.
 
 ## 2. Status
 **Live on server and verified:** auth, college onboarding, programs/applications, fee structures, students (+Excel import), CMS, public college sites, audit logs, path-mode tenancy, full challan redesign (4-copy landscape PDF), and the **policy toggles** (auto-generate first challan on approval; late fee = off/flat/per_week/per_month + amount + from_day_one/full_period; computed on-demand when a challan is viewed). Settings UI has a "Fees & Challans" section. SettingsBackfillSeeder, AdminCrudPrivilegeSeeder, DocumentTypePrivilegeSeeder have been run on the server.
@@ -22,11 +22,14 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 
 **Admission profile (section 6):** pushed and deployed (see the dated notes in section 6).
 
-**5 Dec 2026 (merged to `main` via PRs #1–#5 and deployed):**
+**5 Dec 2026 (merged to `main` via PRs #1–#7 and deployed):**
 - #1 root README rewritten for the current multi-tenant setup (stack, structure, local XAMPP setup, API overview, `SITE_*` / `FRONTEND_URL`). Docs only.
 - #2 `POST /api/register` was defined twice in `routes/api.php`; Laravel used only `StudentAuthController@register` (tenant group), so the `AuthController` route and `register()` method were dead code and were removed. Sign-up unchanged.
 - #3 this file brought up to date (19 Nov – 2 Dec work, checked backlog); #4 recorded the verified server state.
 - #5 **Students can withdraw applications** (`31f258d`, `2321726`, merge `30febf3`): Withdraw button on My Applications for `draft` / `submitted` / `returned` (gated by the existing `applications.withdraw` privilege, `window.confirm`, toast, list refresh). `ApplicationController@withdraw` now also accepts `returned`, records `application.withdrawn` (old status) inside a DB transaction, and returns the application. The allowed statuses are listed in both the controller and `WITHDRAWABLE` in `MyApplications.jsx` — keep them in sync. Shared `DataTable` now hides the Actions column when the page has rows but `actions(row)` returns null/false/undefined for all of them (no other table is affected; empty/loading tables keep the header). Tested locally (API: 200/422/200/403/422 cases, audit entries) and in the browser; deployed.
+- #6 recorded #5 and its deploy in this file.
+- #7 **Super admin edits a college's details** (`b6a4ac8`, merge `44d97c7`): College Detail's College Info card has an Edit form (name, email, phone, address, city, province; gated by existing `colleges.update`, granted to super admin only). The slug is shown read-only — it is the college's address and is deliberately not editable. Per-field 422 errors, toast, page reload. `CollegeController@update`: name and email `sometimes|required`; also forgets `tenant:__platform__` when the platform tenant is edited (it already forgot `tenant:{slug}`). Edits are audited by the model observer as `college.updated` (changed fields only). Tested locally (API: 200 rename with immediate `app-config` change, 422 empty name / duplicate email / bad email, 403 for a college admin) and in the browser; deployed.
+- Follow-up: College Detail info rows no longer capitalise every word (the slug showed as "Uos", the name as "University Of Sindh"); values now show as stored, only Status is capitalised.
 
 ## 3. Deploy recipe (server)
 1. `cd ~/public_html/cms && git pull origin main`
@@ -181,7 +184,7 @@ Summarised from commit messages; details are in the code and `git log 38dcaeb..7
 
 ## 8. Backlog
 (Checked against the code on 5 Dec 2026.)
-- **Admission profile leftovers:** application status timeline; super admin edit of a college's name (backend `PUT /api/colleges/{id}` exists, no edit form in CollegeDetail yet); sidebar icon for `fa-user`; "profile complete, you can apply" text while locked.
+- **Admission profile leftovers:** application status timeline; sidebar icon for `fa-user`; "profile complete, you can apply" text while locked.
 - **Fees/challans:** edit an item's amount in place (ChallanDetail can add, reorder and delete lines; PUT is only used for move); QR on challan PDF (ChallanController still builds `qrData`, but no view renders it); manual-challan conditional-fee UI; public site: program fee display.
 - **Timetable follow-ups (not started):** sections (A/B), teacher accounts + attendance, promoting students to the next semester, curriculum versions per batch.
 - **Hardening:** change seeded `Admin1234`, JWT TTL, rate-limit tuning, near-zero test coverage.

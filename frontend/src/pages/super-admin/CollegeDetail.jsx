@@ -111,7 +111,7 @@ export default function CollegeDetail() {
         <div className="bg-white rounded-xl shadow-sm p-6">
           <h2 className="font-semibold text-gray-900 mb-4">Status</h2>
           <dl className="space-y-2 text-sm">
-            <Row label="Status"       value={college.status} />
+            <Row label="Status"       value={college.status} capitalize />
             <Row label="Registered"  value={new Date(college.created_at).toLocaleString()} />
             <Row label="Approved At" value={college.approved_at ? new Date(college.approved_at).toLocaleString() : null} />
             <Row label="Admin Users" value={college.users?.length ?? 0} />
@@ -479,7 +479,7 @@ function CollegeInfoCard({ college, canEdit, onSaved }) {
         <dl className="space-y-2 text-sm">
           <Row label="Name"     value={college.name} />
           <Row label="Slug"     value={college.slug} />
-          <Row label="Email"    value={college.email} plain />
+          <Row label="Email"    value={college.email} />
           <Row label="Phone"    value={college.phone} />
           <Row label="Address"  value={college.address} />
           <Row label="City"     value={college.city} />
@@ -532,19 +532,12 @@ function CollegeInfoCard({ college, canEdit, onSaved }) {
   );
 }
 
-function Row({ label, value, plain = false }) {
-  if (plain) {
-    return (
-      <div className="flex justify-between gap-4">
-        <dt className="text-gray-500">{label}</dt>
-        <dd className="text-gray-900 text-right break-all">{value || '—'}</dd>
-      </div>
-    );
-  }
+// Values are shown exactly as stored; pass `capitalize` for enum-like values (e.g. status).
+function Row({ label, value, capitalize = false }) {
   return (
     <div className="flex justify-between gap-4">
-      <dt className="text-gray-500">{label}</dt>
-      <dd className="text-gray-900 text-right capitalize">{value || '—'}</dd>
+      <dt className="text-gray-500 shrink-0">{label}</dt>
+      <dd className={`text-gray-900 text-right min-w-0 break-words ${capitalize ? 'capitalize' : ''}`}>{value || '—'}</dd>
     </div>
   );
 }
