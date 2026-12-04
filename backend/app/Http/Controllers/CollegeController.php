@@ -265,20 +265,25 @@ class CollegeController extends Controller
     public function update(Request $request, College $college)
     {
         $request->validate([
-            'name'     => 'sometimes|string|max:255',
-            'email'    => 'sometimes|email|max:255|unique:colleges,email,' . $college->id,
+            // The slug is the college's address (subdomain / path) and is not editable here.
+            'name'     => 'sometimes|required|string|max:255',
+            'email'    => 'sometimes|required|email|max:255|unique:colleges,email,' . $college->id,
             'phone'    => 'nullable|string|max:20',
             'address'  => 'nullable|string|max:500',
             'city'     => 'nullable|string|max:100',
             'province' => 'nullable|string|max:100',
         ]);
 
+        // The model observer writes college.updated (changed fields, old/new) to the audit log.
         $college->update($request->only([
             'name', 'email', 'phone', 'address', 'city', 'province',
         ]));
 
-        // Bust cache in case name/details changed
+        // Bust cache in case name/details changed (ResolveTenant caches the whole College row).
         \Illuminate\Support\Facades\Cache::forget("tenant:{$college->slug}");
+        if ($college->is_platform) {
+            \Illuminate\Support\Facades\Cache::forget('tenant:__platform__');
+        }
 
         return response()->json($college->fresh());
     }
