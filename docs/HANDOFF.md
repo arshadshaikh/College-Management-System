@@ -11,7 +11,7 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 - Repo: `https://github.com/arshadshaikh/College-Management-System.git` (private), branch `main`, root has `backend/` and `frontend/`. **GitHub account that owns it: `arshadshaikh` (hotmail email).** A different GitHub login (`arshadalishaikh`) is NOT allowed to push — if a push returns 403, clear the saved Windows credential and sign in as `arshadshaikh`.
 - Local (laptop 1): `D:\xampp-8.2\htdocs\College-Management-System`. Local (laptop 2, current): `E:\XAMPP-NOV-2025\htdocs\College-Management-System` (PHP 8.2.12, Node 24, Composer 2.9, Git 2.52).
 - Live (cPanel): `https://developer.usindh.edu.pk/cms/` — project is a git clone at `~/public_html/cms/` (user `developer2021`, DB `developer2021_cms`).
-- `main` is at `7c2bb2e` (2 Dec 2026). Last deploy recorded here: `38dcaeb` (class timetable, 19 Nov 2026). **Which of the 20 Nov – 2 Dec commits are deployed, and which of their migrations/seeders ran on the server, is not recorded — owner to confirm** (see section 6 "Fees, reports, dashboards and subscription plans"). `7c2bb2e` itself is a server fix (`backend/public/index.php` reads the base path from the mod_rewrite env because the host disabled `SetEnv`), so it was probably made against the live server.
+- **Server = `main` at `d31d78f` (verified 5 Dec 2026):** `git pull` on the server fast-forwarded `7c2bb2e..d31d78f`; `php artisan migrate:status` shows all 60 migrations Ran (incl. every 2026_11_20 – 2026_11_30 one); one privilege from each of the 9 new November seeders exists in the server DB; `route:list --path=api/register` shows only `StudentAuthController@register`. The 20 Nov – 2 Dec work (section 6) is therefore deployed. Built frontend was not re-checked (5 Dec merges had no frontend changes).
 
 ## 2. Status
 **Live on server and verified:** auth, college onboarding, programs/applications, fee structures, students (+Excel import), CMS, public college sites, audit logs, path-mode tenancy, full challan redesign (4-copy landscape PDF), and the **policy toggles** (auto-generate first challan on approval; late fee = off/flat/per_week/per_month + amount + from_day_one/full_period; computed on-demand when a challan is viewed). Settings UI has a "Fees & Challans" section. SettingsBackfillSeeder, AdminCrudPrivilegeSeeder, DocumentTypePrivilegeSeeder have been run on the server.
@@ -22,10 +22,10 @@ Shared-database/shared-schema tenancy. JWT auth with CNIC-based login. Fail-clos
 
 **Admission profile (section 6):** pushed and deployed (see the dated notes in section 6).
 
-**Open pull requests (5 Dec 2026), not merged:**
-- #1 `docs/update-readme` — root README rewritten for the current multi-tenant setup (stack, structure, local XAMPP setup, API overview, `SITE_*` / `FRONTEND_URL`). Docs only.
-- #2 `fix/duplicate-register-route` — `POST /api/register` was defined twice in `routes/api.php`; Laravel used only `StudentAuthController@register` (tenant group), so the `AuthController` route and `register()` method were dead code and are removed. Sign-up unchanged. Deploy = git pull + `php artisan route:clear`.
-- This HANDOFF update is on branch `docs/update-handoff`.
+**5 Dec 2026 (merged to `main` via PRs #1–#3 and deployed):**
+- #1 root README rewritten for the current multi-tenant setup (stack, structure, local XAMPP setup, API overview, `SITE_*` / `FRONTEND_URL`). Docs only.
+- #2 `POST /api/register` was defined twice in `routes/api.php`; Laravel used only `StudentAuthController@register` (tenant group), so the `AuthController` route and `register()` method were dead code and were removed. Sign-up unchanged.
+- #3 this file brought up to date (19 Nov – 2 Dec work, checked backlog).
 
 ## 3. Deploy recipe (server)
 1. `cd ~/public_html/cms && git pull origin main`
@@ -151,7 +151,7 @@ Remaining: see section 8 "Admission profile leftovers".
 - `AuditLogList.jsx`: area/action/user/date filters, coloured badges, record label, failed-login CNIC + reason, View modal with old (red) / new (green) values.
 - No migrations, settings or privileges. Deploy = git pull, clear caches, rebuild frontend. Files: `/mnt/project-files/audit-logs/step1..4/`.
 
-### Fees, reports, dashboards and subscription plans — committed 19 Nov – 2 Dec 2026 (on `main`; deploy state not recorded)
+### Fees, reports, dashboards and subscription plans — committed 19 Nov – 2 Dec 2026; deployed (migrations and seeders verified on the server 5 Dec)
 Summarised from commit messages; details are in the code and `git log 38dcaeb..7c2bb2e`.
 - **Admission profile:** approved students edit only the contact fields chosen in Settings (`88f1648`, see above); Matric/Intermediate "group" is a required dropdown (`b61b7bc`, `27511e3`; migration `add_study_group_to_student_educations`).
 - **Programs:** semester or annual exam scheme with "Part" labels (`488a2eb`).
@@ -168,7 +168,7 @@ Summarised from commit messages; details are in the code and `git log 38dcaeb..7
 - **Affiliated colleges:** added then removed — each tenant is one college (`ae6760c`, `fbc1817`, `030bcb8`; the drop migration removes the table).
 - New migrations (all dated 2026_11_20 – 2026_11_30): `add_scheme_to_programs_table`, `create_fee_types_table`, `allow_challans_without_application`, `add_candidate_and_exam_type_to_fees`, `create_affiliated_colleges_table`, `add_service_amount_to_fee_types`, `drop_affiliated_colleges`, `add_study_group_to_student_educations`, `add_slip_status_to_payments`, `backfill_challan_items_from_breakdown`, `add_installments_to_challans`, `create_plans_table`, `create_addons_tables`, `add_is_free_to_plans`.
 - New seeders (all registered in DatabaseSeeder): `ServiceChallanPrivilegeSeeder`, `ReportPrivilegeSeeder`, `BulkChallanPrivilegeSeeder`, `PaymentSlipPrivilegeSeeder`, `InstallmentPrivilegeSeeder`, `DashboardPrivilegeSeeder`, `StatementPrivilegeSeeder`, `PlanSeeder`, `StudentPrivilegeSeeder`. Changed: `CollegePrivilegeSeeder`, `ProgramPrivilegeSeeder`, `MenuSeeder`, `SettingsBackfillSeeder`.
-- **Deploy, if not done yet:** git pull; `php artisan migrate`; run the new seeders above plus `CollegePrivilegeSeeder`, `ProgramPrivilegeSeeder`, `MenuSeeder`, `SettingsBackfillSeeder`; clear caches; rebuild the frontend locally and upload. Check `CollegeInitializationService::seedRolePrivileges` covers the new privileges for newly approved colleges.
+- Deployed: all of the above migrations ran on the server and the new seeders' privileges exist there (checked 5 Dec). For a fresh install, `migrate --seed` covers it, since every seeder is registered in DatabaseSeeder. `CollegeInitializationService::seedRolePrivileges` already grants the new privileges (students.import, reports.*, challans.bulk/split/services/request, payments.slips, dashboard.stats, plan.my, students.statement*, statement.my*) to newly approved colleges.
 
 ## 7. Design principle and working style (from the owner)
 - Product is for ANY university: configure DATA (document types, levels, policies, fee rules) in the DB, controllable from settings; keep LOGIC in code; abstract structure only when a second real case appears. Build one feature to polished before the next.
