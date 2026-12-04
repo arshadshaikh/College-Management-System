@@ -113,7 +113,13 @@ export default function DataTable({
 
   // A column with `hidden: true` goes into the CSV only, not the table.
   const shown = columns.filter((c) => !c.hidden);
-  const colSpan = shown.length + (showIndex ? 1 : 0) + (actions ? 1 : 0);
+
+  // Render each row's actions once. The column is dropped when the page has rows but
+  // none of them has an action (actions() returned null/false/undefined for all).
+  const rowActions = actions ? rows.map((row) => actions(row)) : [];
+  const hasActions = !!actions
+    && (rows.length === 0 || rowActions.some((a) => a !== null && a !== undefined && a !== false));
+  const colSpan = shown.length + (showIndex ? 1 : 0) + (hasActions ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -173,7 +179,7 @@ export default function DataTable({
                   )}
                 </th>
               ))}
-              {actions && <th className="px-4 py-3.5 text-right font-semibold">Actions</th>}
+              {hasActions && <th className="px-4 py-3.5 text-right font-semibold">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -194,7 +200,7 @@ export default function DataTable({
                       {col.render ? col.render(row) : (row[col.key] ?? '—')}
                     </td>
                   ))}
-                  {actions && <td className="px-4 py-3.5 text-right space-x-3">{actions(row)}</td>}
+                  {hasActions && <td className="px-4 py-3.5 text-right space-x-3">{rowActions[i]}</td>}
                 </tr>
               ))
             )}
