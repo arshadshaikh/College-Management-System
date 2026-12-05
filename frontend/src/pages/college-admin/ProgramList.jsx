@@ -13,14 +13,9 @@ export default function ProgramList() {
     { key: 'code',         label: 'Code',      sortable: true },
     { key: 'degree_level', label: 'Level',     sortable: true,
       render: (r) => <span className="capitalize">{r.degree_level}</span> },
-    
     { key: 'duration_years', label: 'Duration', sortable: true,
       render: (r) => `${r.duration_years} yr / ${r.total_semesters} ${r.scheme === 'annual' ? 'parts' : 'sem'}`,
       csv:    (r) => `${r.duration_years} yr / ${r.total_semesters} ${r.scheme === 'annual' ? 'parts' : 'sem'}` },
-    { key: 'student', label: 'Student',
-      render: (r) => (<div>...</div>),
-      csv:    (r) => `${r.student?.name ?? ''} (${r.student?.cnic_no ?? ''})` },
-
     { key: 'total_seats',  label: 'Seats',     sortable: true },
     { key: 'is_active',    label: 'Status', sortable: true,
       render: (r) => (
