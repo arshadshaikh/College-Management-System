@@ -58,6 +58,9 @@
         .note { font-size: 6px; line-height: 1.35; border: 0.5pt solid #000; padding: 1.5mm; margin-top: 1.5mm; }
         .note .nt { text-align: center; font-weight: bold; display: block; margin-bottom: 0.8mm; }
 
+        .qr { text-align: center; margin-top: 1.5mm; }
+        .qr img { width: 16mm; height: 16mm; }
+
         .foot { font-size: 5.5px; color: #666; text-align: center; margin-top: 1.5mm; }
     </style>
 </head>
@@ -91,7 +94,7 @@
     };
     $amountWords = strtoupper($toWords($challan->total_amount)).' RUPEES ONLY';
 
-    $renderCopy = function ($copyLabel, $idx) use ($challan, $college, $student, $program, $items, $amountWords, $logoData) {
+    $renderCopy = function ($copyLabel, $idx) use ($challan, $college, $student, $program, $items, $amountWords, $logoData, $qrData) {
         ob_start(); ?>
         <div class="copy c<?= $idx ?>">
             <div class="copy-label"><?= $copyLabel ?></div>
@@ -150,6 +153,10 @@
                 non-refundable. In case any applicant provided wrong information (detected at any stage), admission
                 shall be cancelled. <?= e($college->name) ?> reserves the right to rectify any error / omission.
             </div>
+
+            <?php if ($qrData): ?>
+            <div class="qr"><img src="<?= $qrData ?>" alt="QR"></div>
+            <?php endif; ?>
 
             <div class="foot">Generated <?= now()->format('d-m-Y H:i') ?></div>
         </div>
