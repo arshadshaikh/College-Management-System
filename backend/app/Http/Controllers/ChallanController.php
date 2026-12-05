@@ -756,26 +756,43 @@ class ChallanController extends Controller
         }
 
         $validated = $request->validate([
-            'label'  => 'sometimes|string|max:255',
-            'amount' => 'sometimes|numeric',
+            'label'  => 'sometimes|required|string|max:255',
+            'amount' => 'sometimes|required|numeric',
             'type'   => 'sometimes|in:fee,discount,late_fee,conditional',
             'move'   => 'sometimes|in:up,down',   // reorder: swap with the line above/below
         ]);
+
+        // The late fee line is recalculated from the college's policy whenever the challan
+        // is viewed, so a manual label/amount edit would be silently overwritten.
+        if ($item->type === 'late_fee' && array_intersect_key($validated, array_flip(['label', 'amount', 'type']))) {
+            return response()->json([
+                'message' => 'The late fee is calculated automatically and cannot be edited.',
+            ], 422);
+        }
 
         if (isset($validated['move'])) {
             $this->moveItem($challan, $item, $validated['move']);
             unset($validated['move']);
         }
 
-        $item->update($validated);
-        $challan->recomputeTotal();
+        if ($validated) {
+            $old = $item->only(['label', 'amount', 'type']);
+            $oldTotal = $challan->total_amount;
 
-        AuditLog::record('challan.item_updated', $challan, [
-            'challan_no' => $challan->challan_no,
-            'item_id'    => $item->id,
-            'label'      => $item->label,
-            'amount'     => $item->amount,
-        ]);
+            DB::transaction(function () use ($challan, $item, $validated, $old, $oldTotal) {
+                $item->update($validated);
+                $challan->recomputeTotal();
+
+                AuditLog::record('challan.item_updated', $challan, [
+                    'challan_no'   => $challan->challan_no,
+                    'item_id'      => $item->id,
+                    'label'        => $item->label,
+                    'amount'       => $item->amount,
+                    'type'         => $item->type,
+                    'total_amount' => $challan->total_amount,
+                ], array_merge($old, ['total_amount' => $oldTotal]));
+            });
+        }
 
         return response()->json([
             'message' => 'Line-item updated.',
