@@ -607,15 +607,18 @@ class ChallanController extends Controller
 
         $challan->load(['items', 'student', 'application.program', 'program', 'college']);
 
-        // Generate a verification QR as a base64 PNG data URI (DomPDF embeds it inline).
+        // Verification QR, drawn on every copy. SVG, not PNG: the PNG writer needs the
+        // imagick extension, which neither XAMPP nor the server has (it failed silently).
         $verifyText = ($challan->college->name ?? '')
             . ' | Challan: ' . $challan->challan_no
-            . ' | Amount: Rs. ' . number_format($challan->total_amount, 2);
+            . ' | Amount: Rs. ' . number_format($challan->total_amount, 2)
+            . ' | Due: ' . $challan->due_date?->format('d-m-Y');
         try {
-            $qrPng = \SimpleSoftwareIO\QrCode\Facades\QrCode::format('png')
-                ->size(200)->margin(0)->generate($verifyText);
-            $qrData = 'data:image/png;base64,' . base64_encode($qrPng);
+            $qrSvg = (string) \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')
+                ->size(200)->margin(0)->errorCorrection('M')->generate($verifyText);
+            $qrData = 'data:image/svg+xml;base64,' . base64_encode($qrSvg);
         } catch (\Throwable $e) {
+            report($e);
             $qrData = null; // QR is optional; never let it break the PDF
         }
 
