@@ -38,6 +38,9 @@ export default function ChallanDetail() {
   // Add-item form state
   const [showAddItem, setShowAddItem] = useState(false);
   const [itemForm, setItemForm] = useState({ label: '', amount: '', type: 'fee' });
+  // Inline edit of one line: { id, label, amount } or null.
+  const [editing, setEditing] = useState(null);
+  const [editErrors, setEditErrors] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -151,6 +154,32 @@ export default function ChallanDetail() {
     } finally { setBusy(false); }
   };
 
+  // Edit a line's label and amount in place (PUT .../items/{id}; privilege challans.items.update).
+  const startEdit = (it) => { setEditing({ id: it.id, label: it.label, amount: String(Number(it.amount)) }); setEditErrors({}); };
+  const cancelEdit = () => { setEditing(null); setEditErrors({}); };
+  const saveEdit = async () => {
+    const errs = {};
+    if (!editing.label.trim()) errs.label = 'Enter a label.';
+    if (editing.amount === '' || isNaN(Number(editing.amount))) errs.amount = 'Enter a valid amount.';
+    if (Object.keys(errs).length) { setEditErrors(errs); return; }
+    setBusy(true);
+    try {
+      const { data } = await api.put(`/challans/${id}/items/${editing.id}`, {
+        label: editing.label.trim(),
+        amount: Number(editing.amount),
+      });
+      keepDetails(data.challan);
+      cancelEdit();
+      toast.success('Line updated.');
+    } catch (err) {
+      if (err.response?.status === 422) {
+        const e = err.response.data.errors;
+        if (e) setEditErrors({ label: e.label?.[0], amount: e.amount?.[0] });
+        else toast.error(err.response.data.message ?? 'Could not update the line.');
+      }
+    } finally { setBusy(false); }
+  };
+
   const removeItem = async (itemId) => {
     if (!window.confirm('Remove this line-item?')) return;
     setBusy(true);
@@ -173,7 +202,7 @@ export default function ChallanDetail() {
 
   const payable = ['unpaid', 'overdue'].includes(challan.status);
   const editable = payable; // items editable only while unpaid/overdue
-  const canEditItems = hasPrv('challans.items.store') || hasPrv('challans.items.destroy');
+  const canEditItems = hasPrv('challans.items.store');
   const inputCls = "w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500";
 
   // Prefer real line-items; fall back to fee_breakdown for any legacy challan
@@ -243,6 +272,46 @@ export default function ChallanDetail() {
                 const meta = ITEM_TYPE_META[it.type] ?? ITEM_TYPE_META.fee;
                 const amt = Number(it.amount);
                 const negative = amt < 0;
+                const canEdit = editable && hasPrv('challans.items.update') && it.type !== 'late_fee';
+
+                if (editing?.id === it.id) {
+                  const onKey = (e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); saveEdit(); }
+                    if (e.key === 'Escape') cancelEdit();
+                  };
+                  return (
+                    <div key={it.id} className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-2 space-y-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <div className="flex-1 min-w-0">
+                          <input autoFocus aria-label="Label" value={editing.label} onKeyDown={onKey} maxLength={255}
+                            onChange={(e) => { setEditing({ ...editing, label: e.target.value }); setEditErrors((x) => ({ ...x, label: undefined })); }}
+                            className={`w-full px-3 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-2 ${editErrors.label ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-indigo-500'}`} />
+                          {editErrors.label && <p className="text-xs text-red-600 mt-1">{editErrors.label}</p>}
+                        </div>
+                        <div className="sm:w-32">
+                          <input type="number" step="0.01" aria-label="Amount" value={editing.amount} onKeyDown={onKey}
+                            onChange={(e) => { setEditing({ ...editing, amount: e.target.value }); setEditErrors((x) => ({ ...x, amount: undefined })); }}
+                            className={`w-full px-3 py-1.5 border rounded-lg text-sm text-right focus:outline-none focus:ring-2 ${editErrors.amount ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-indigo-500'}`} />
+                          {editErrors.amount && <p className="text-xs text-red-600 mt-1">{editErrors.amount}</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-gray-500">
+                          {it.type === 'discount' ? 'Discounts are negative, e.g. -1000.' : 'Enter to save, Esc to cancel.'}
+                        </span>
+                        <span className="flex gap-2">
+                          <button type="button" onClick={saveEdit} disabled={busy}
+                            className="px-3 py-1 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-700 disabled:opacity-50">
+                            {busy ? 'Saving…' : 'Save'}
+                          </button>
+                          <button type="button" onClick={cancelEdit} disabled={busy}
+                            className="px-3 py-1 border border-gray-300 rounded-lg text-xs hover:bg-gray-50">Cancel</button>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div key={it.id} className="flex justify-between items-center group">
                     <span className="flex items-center gap-2">
@@ -263,12 +332,22 @@ export default function ChallanDetail() {
                       <span className={negative ? 'text-green-700' : 'text-gray-900'}>
                         {negative ? '– ' : ''}Rs. {Math.abs(amt).toLocaleString()}
                       </span>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(it)}
+                          disabled={busy || !!editing}
+                          className="text-xs text-indigo-600 hover:underline sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition disabled:opacity-30"
+                          title="Edit line"
+                        >Edit</button>
+                      )}
                       {editable && hasPrv('challans.items.destroy') && (
                         <button
                           onClick={() => removeItem(it.id)}
-                          disabled={busy}
-                          className="text-gray-300 hover:text-red-600 opacity-0 group-hover:opacity-100 transition"
+                          disabled={busy || !!editing}
+                          className="text-gray-300 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition"
                           title="Remove line"
+                          aria-label="Remove line"
                         >✕</button>
                       )}
                     </span>
