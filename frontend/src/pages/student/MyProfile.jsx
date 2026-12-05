@@ -34,7 +34,7 @@ const SECTIONS = [
 const goTo = (id) => document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 // Overall progress + one tile per section. Every missing item is a link to its section.
-function Completeness({ c }) {
+function Completeness({ c, locked = false }) {
   if (!c) return null;
   const color = c.complete ? 'bg-green-500' : 'bg-indigo-600';
   const missingIn = (key) => c.missing.filter((m) => m.section === key);
@@ -65,7 +65,11 @@ function Completeness({ c }) {
       </div>
 
       {c.complete ? (
-        <p className="text-xs text-green-700 mt-3">Your profile is complete. You can now apply for admission.</p>
+        // While locked (an application is in review or approved) the banner above explains why;
+        // "you can now apply" would be misleading there.
+        <p className="text-xs text-green-700 mt-3">
+          {locked ? 'Your profile is complete.' : 'Your profile is complete. You can now apply for admission.'}
+        </p>
       ) : (
         <div className="mt-4 text-xs text-gray-600">
           <p className="mb-1">Still needed (click to jump there):</p>
@@ -185,7 +189,7 @@ export default function MyProfile() {
           onDone={() => api.get('/profile').then(({ data: d }) => apply(d))} />
       ))}
 
-      <Completeness c={data.completeness} />
+      <Completeness c={data.completeness} locked={!!data.locked} />
 
       {/* A disabled fieldset disables every input and button inside it. */}
       <fieldset disabled={!!data.locked && !partial} className="space-y-6 min-w-0 disabled:opacity-75">
