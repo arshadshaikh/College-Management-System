@@ -44,7 +44,7 @@ class SuperAdminSeeder extends Seeder
         // to enforce platform-wide instead.
         DB::table('settings')->updateOrInsert(
             ['college_id' => null, 'key' => 'multiple_admissions_policy'],
-            ['value' => 'college_choice', 'group' => 'admissions', 'updated_at' => now(), 'created_at' => now()]
+            ['value' => 'college_choice', 'group' => 'admission', 'updated_at' => now(), 'created_at' => now()]
         );
 
         $this->command->info('SuperAdminSeeder done.');

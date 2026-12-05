@@ -33,7 +33,7 @@ class SettingsBackfillSeeder extends Seeder
             'contact_phone'             => ['value' => null,          'group' => 'contact'],
             'timezone'                  => ['value' => 'Asia/Karachi', 'group' => 'general'],
             'admission_open'            => ['value' => 'false',       'group' => 'admission'],
-            'allow_multiple_admissions' => ['value' => 'false',       'group' => 'admissions'],
+            'allow_multiple_admissions' => ['value' => 'false',       'group' => 'admission'],
             'auto_generate_challan'     => ['value' => 'true',        'group' => 'fees'],
             'late_fee_mode'             => ['value' => 'off',         'group' => 'fees'],
             'late_fee_amount'           => ['value' => '0',           'group' => 'fees'],
@@ -52,6 +52,7 @@ class SettingsBackfillSeeder extends Seeder
         $collegeIds = College::withoutGlobalScopes()->pluck('id');
 
         $created = 0;
+        $regrouped = 0;
         foreach ($collegeIds as $collegeId) {
             foreach ($defaults as $key => $meta) {
                 $setting = Setting::withoutGlobalScopes()->firstOrCreate(
@@ -60,10 +61,14 @@ class SettingsBackfillSeeder extends Seeder
                 );
                 if ($setting->wasRecentlyCreated) {
                     $created++;
+                } elseif ($setting->group !== $meta['group']) {
+                    // Align only the group label (e.g. old 'admissions' → 'admission'); never the value.
+                    Setting::withoutGlobalScopes()->whereKey($setting->getKey())->update(['group' => $meta['group']]);
+                    $regrouped++;
                 }
             }
         }
 
-        $this->command->info("SettingsBackfillSeeder done. Created {$created} missing setting row(s) across {$collegeIds->count()} college(s).");
+        $this->command->info("SettingsBackfillSeeder done. Created {$created} missing setting row(s), regrouped {$regrouped}, across {$collegeIds->count()} college(s).");
     }
 }

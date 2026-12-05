@@ -225,7 +225,7 @@ class CollegeInitializationService
             ['key' => 'contact_phone',  'value' => $college->phone, 'group' => 'contact'],
             ['key' => 'timezone',       'value' => 'Asia/Karachi',  'group' => 'general'],
             ['key' => 'admission_open', 'value' => 'false',         'group' => 'admission'],
-            ['key' => 'allow_multiple_admissions', 'value' => 'false', 'group' => 'admissions'],
+            ['key' => 'allow_multiple_admissions', 'value' => 'false', 'group' => 'admission'],
             ['key' => 'auto_generate_challan', 'value' => 'true',  'group' => 'fees'],
             ['key' => 'late_fee_mode',         'value' => 'off',   'group' => 'fees'],
             ['key' => 'required_education_levels', 'value' => 'matric,intermediate', 'group' => 'admission'],
