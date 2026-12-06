@@ -96,7 +96,13 @@ export default function PublicPrograms() {
               </div>
             )}
 
-            <div className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-3 ${levels.length > 1 ? 'mt-8' : ''}`}>
+            {programs.some((p) => p.fees) && (
+              <p className={`text-xs text-gray-500 ${levels.length > 1 ? 'mt-4' : ''}`}>
+                Fees are for a regular candidate and may change. The challan you receive on admission shows the amount to pay.
+              </p>
+            )}
+
+            <div className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-3 ${levels.length > 1 || programs.some((p) => p.fees) ? 'mt-6' : ''}`}>
               {shown.map((p) => (
                 <article key={p.id} className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col">
                   <div className="flex items-start justify-between gap-3">
@@ -112,6 +118,8 @@ export default function PublicPrograms() {
                     <Stat label="Duration" value={durationText(p)} />
                     <Stat label="Seats" value={p.total_seats > 0 ? p.total_seats : '—'} />
                   </dl>
+
+                  {p.fees && <FeeSummary fees={p.fees} />}
 
                   {p.eligibility_criteria && (
                     <div className="mt-4 rounded-lg bg-gray-50 px-4 py-3">
@@ -143,7 +151,47 @@ function durationText(p) {
   const years = Number(p.duration_years);
   if (!years) return '—';
   const y = `${years} ${years === 1 ? 'year' : 'years'}`;
-  return p.total_semesters ? `${y} · ${p.total_semesters} sem.` : y;
+  if (!p.total_semesters) return y;
+  const unit = p.scheme === 'annual' ? (p.total_semesters === 1 ? 'part' : 'parts') : 'sem.';
+  return `${y} · ${p.total_semesters} ${unit}`;
+}
+
+const rs = (n) => `Rs. ${Number(n).toLocaleString()}`;
+
+// First Semester/Part fee with an expandable breakdown, plus the whole-program total
+// when the college has set fees for every Semester/Part.
+function FeeSummary({ fees }) {
+  const { term_label: term, first_term: first, program_total: total } = fees;
+  return (
+    <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50/40 px-4 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Fee · {term} 1</p>
+        <p className="text-base font-bold text-gray-900">{rs(first.total)}</p>
+      </div>
+      {first.lines.length > 1 && (
+        <details className="mt-1 group">
+          <summary className="cursor-pointer text-xs font-medium text-indigo-700 hover:underline list-none [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">See breakdown</span>
+            <span className="hidden group-open:inline">Hide breakdown</span>
+          </summary>
+          <ul className="mt-2 space-y-1 text-sm">
+            {first.lines.map((l, i) => (
+              <li key={i} className="flex justify-between gap-3 text-gray-700">
+                <span className="min-w-0 break-words">{l.label}</span>
+                <span className="shrink-0">{rs(l.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {total != null && (
+        <div className="mt-2 pt-2 border-t border-indigo-100 flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-gray-600">Whole program</span>
+          <span className="font-semibold text-gray-900">{rs(total)}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Stat({ label, value }) {
