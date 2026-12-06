@@ -207,9 +207,9 @@ class ChallanService
     // Active, in-date lines of a program that apply to this candidate and exam:
     // lines marked 'any' plus lines for exactly this candidate/exam type.
     // Admission/semester challans bill as a regular candidate in a regular exam.
-    private function baseFeeQuery(int $programId, string $candidateType = 'regular', string $examType = 'regular')
+    private function baseFeeQuery(int|array $programId, string $candidateType = 'regular', string $examType = 'regular')
     {
-        return FeeStructure::where('program_id', $programId)
+        return FeeStructure::whereIn('program_id', (array) $programId)
             ->whereIn('candidate_type', ['any', $candidateType])
             ->whereIn('exam_type', ['any', $examType])
             ->where('is_active', true)
@@ -218,6 +218,58 @@ class ChallanService
                 $q->whereNull('effective_to')
                   ->orWhere('effective_to', '>=', now());
             });
+    }
+
+    /**
+     * Fee summary per program for the public Programs page, keyed by program id.
+     * Regular candidate, regular exam, active and in-date lines only, i.e. what a new
+     * applicant is billed:
+     *   first_term    = Semester/Part 1 lines (exactly what generateFirstChallan bills)
+     *   program_total = sum of every Semester/Part's lines, only when each of
+     *                   1..total_semesters has at least one line (never a partial total)
+     * Programs with no Semester/Part 1 lines are left out.
+     *
+     * @param  Collection<int,Program>  $programs
+     */
+    public function publicFeeSummaries(Collection $programs): array
+    {
+        if ($programs->isEmpty()) {
+            return [];
+        }
+
+        $collegeId = $programs->first()->college_id;
+        $types     = FeeType::withoutTenantScope()->where('college_id', $collegeId)->get(['slug', 'name', 'sort_order'])->keyBy('slug');
+
+        $lines = $this->baseFeeQuery($programs->pluck('id')->all())
+            ->whereNotNull('semester_no')
+            ->get(['program_id', 'fee_type', 'label', 'amount', 'semester_no', 'id'])
+            ->groupBy('program_id');
+
+        $out = [];
+        foreach ($programs as $program) {
+            $own   = $lines->get($program->id, collect());
+            $first = $own->where('semester_no', 1)
+                ->sortBy(fn ($f) => [$types[$f->fee_type]->sort_order ?? 9999, $f->id])->values();
+            if ($first->isEmpty()) {
+                continue;
+            }
+
+            $terms    = (int) $program->total_semesters;
+            $complete = $terms > 0 && collect(range(1, $terms))->every(fn ($n) => $own->contains('semester_no', $n));
+
+            $out[$program->id] = [
+                'term_label'    => $program->termLabel(),
+                'first_term'    => [
+                    'total' => (float) $first->sum('amount'),
+                    'lines' => $first->map(fn ($f) => [
+                        'label'  => $f->label ?: ($types[$f->fee_type]->name ?? $f->fee_type),
+                        'amount' => (float) $f->amount,
+                    ])->all(),
+                ],
+                'program_total' => $complete ? (float) $own->sum('amount') : null,
+            ];
+        }
+        return $out;
     }
 
     private function feesForSemester(int $programId, ?int $semesterNo): Collection

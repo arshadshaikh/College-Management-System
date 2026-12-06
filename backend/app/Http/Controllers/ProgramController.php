@@ -58,17 +58,23 @@ class ProgramController extends Controller
 
 
     // GET /api/public/programs — tenant required, no login. Active programs only.
-    public function publicIndex()
+    // Each program carries `fees` (see ChallanService@publicFeeSummaries) or null.
+    public function publicIndex(\App\Services\ChallanService $challans)
     {
         $programs = Program::where('college_id', app('current_college')->id)
             ->where('is_active', true)
             ->orderBy('name')
             ->get([
-                'id', 'name', 'code', 'degree_level', 'duration_years',
+                'id', 'college_id', 'name', 'code', 'degree_level', 'duration_years',
                 'total_semesters', 'total_seats', 'scheme', 'eligibility_criteria', 'description',
             ]);
 
-        return response()->json($programs);
+        $fees = $challans->publicFeeSummaries($programs);
+
+        return response()->json($programs->map(fn ($p) => array_merge(
+            \Illuminate\Support\Arr::except($p->toArray(), ['college_id']),
+            ['fees' => $fees[$p->id] ?? null]
+        ))->values());
     }
 
     // POST /api/programs — college admin only
